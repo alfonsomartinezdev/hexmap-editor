@@ -507,7 +507,6 @@ function pickNature(){
 function startBrush(){
   const pw = mode.power, own = steps[cur].people, only = peoples.size === 1 ? [...peoples.keys()][0] : null;
   if (own) return {k:"people", v:own};                                           // the people this step made
-  if (pw === "Border" && steps[cur].border) return {k:"people", v:steps[cur].border};
   if (pw === "Settle" && only) return {k:"people", v:only};
   if (pw === "Found City") return only ? {k:"city", v:only} : null;
   if (PLACE_POWERS.has(pw)) return {k:"place"};
@@ -676,7 +675,7 @@ const COST = {"Shape Land":[3,5,8], "Shape Climate":[2,4,6], "Rouse":[4,4,4], "C
 function turnSummary(list = steps, prior = base, a = age){
   const lines = new Map();            // "power|what" -> {pw, what, n}, in the order they were first used
   for (const st of list){
-    if (!stepUsed(st) || !st.power || st.power === "Edit" || st.power === "Border") continue;
+    if (!stepUsed(st) || !st.power || st.power === "Edit") continue;
     const ps = Object.entries(st.ch), uniq = a => [...new Set(a)].join(", ");
     let what = st.thing || "";
     if (st.power === "Shape Land") what = uniq(ps.flatMap(([, p]) => [p.t ? landInfo(p.t).name : "t" in p ? "clear land" : null, p.r ? "river" : null]).filter(Boolean));
@@ -773,7 +772,7 @@ function paintHex(id){
     if ("t" in mine) for (const f of ["t","n","r","w"]) setField(id, f, before[f] ?? null);
     else for (const f of ["t","n","r","w"]) setField(id, f, null);
   }
-  else if (brush.k === "people") setField(id, "p", "p" in mine ? (before.p ?? null) : mode.power === "Border" && d.p === brush.v ? null : brush.v);   // Border: tap one of theirs to take it away
+  else if (brush.k === "people") setField(id, "p", "p" in mine ? (before.p ?? null) : brush.v);
   else { const n = d.n || []; setField(id, "n", n.includes(brush.v) ? n.filter(x => x !== brush.v) : [...n, brush.v]); }
   afterEdit(); say(describe(...parse(id)));
 }
@@ -795,8 +794,8 @@ function brushOptions(){
     o.append(opt({k:"wipe"}, ["Wipe land"]), opt({k:"destroy"}, ["Destroy"]));
   } else if (mode.power === "Found City"){
     for (const [pid,v] of peoples) o.append(opt({k:"city", v:pid}, [swatch(v.color), v.name]));
-  } else if (PEOPLE_POWERS.has(mode.power) || mode.power === "Border"){
-    const own = steps[cur].people || steps[cur].border, list = own ? [[own, peoples.get(own)]] : [...peoples];
+  } else if (PEOPLE_POWERS.has(mode.power)){
+    const own = steps[cur].people, list = own ? [[own, peoples.get(own)]] : [...peoples];
     for (const [pid,v] of list) if (v) o.append(opt({k:"people", v:pid}, [swatch(v.color), v.name]));
   } else {                                          // Shape Climate: the natures you've used in this step, and Change…
     const used = mode.used || (brush ? [brush.v] : [...new Set(Object.values(steps[cur].ch).flatMap(p => p.n || []))].slice(0, 4));
@@ -1759,21 +1758,20 @@ function fillSheet(){
         "March Army": mode.army ? `Tap where ${mode.army.m.label} goes.` : "Tap an army.", "Build": "Tap a hex.", "Create Legend": mode.legend ? `Tap where ${mode.legend} is.` : "",
         "Exalt": !mode.whole ? "Tap a hex." : stepSize(steps[cur]) ? "Tap hexes to add or remove." : "Tap the land form."}[mode.power];
       const n = stepSize(steps[cur]), area = AGES[age][1], painting = mode.whole && brush && brush.k === "wonder";
-      sheet.append(el("div",{class:"shead"}, stepArrows()[0], el("div",{class:"stitle"}, el("h2",{}, mode.power), el("span",{class:"coord"}, [costOf(mode.power) === "" ? "" : `${costOf(mode.power)} power`, steps.length > 1 ? `step ${cur+1} of ${steps.length}` : ""].filter(Boolean).join(" · "))),
+      sheet.append(el("div",{class:"shead"}, stepArrows()[0], el("div",{class:"stitle"}, el("h2",{}, mode.power), el("span",{class:"coord"}, [`${costOf(mode.power)} power`, steps.length > 1 ? `step ${cur+1} of ${steps.length}` : ""].filter(Boolean).join(" · "))),
         painting ? el("span",{class:"count" + (n > area ? " over" : "")}, `${n} of ${area}`) : null, stepArrows()[1]));
       if (mode.power === "Found City" && peoples.size > 1) sheet.append(brushOptions());
       sheet.append(el("p",{class:"lead"}, hint));
       return;
     }
     const n = stepSize(steps[cur]), area = AGES[age][1], limited = AREA_POWERS.has(mode.power);
-    sheet.append(el("div",{class:"shead"}, stepArrows()[0], el("div",{class:"stitle"}, el("h2",{}, mode.power), el("span",{class:"coord"}, [costOf(mode.power) === "" ? "" : `${costOf(mode.power)} power`, steps.length > 1 ? `step ${cur+1} of ${steps.length}` : ""].filter(Boolean).join(" · "))),
+    sheet.append(el("div",{class:"shead"}, stepArrows()[0], el("div",{class:"stitle"}, el("h2",{}, mode.power), el("span",{class:"coord"}, [`${costOf(mode.power)} power`, steps.length > 1 ? `step ${cur+1} of ${steps.length}` : ""].filter(Boolean).join(" · "))),
       el("span",{class:"count" + (limited && n > area ? " over" : "")}, limited ? `${n} of ${area}` : `${n} ${n === 1 ? "hex" : "hexes"}`), stepArrows()[1]));
     if (limited && n > area) sheet.append(el("p",{class:"stepwarn", role:"status"}, `⚠ ${n} hexes is more than one area (${area}).`));
     const strip = brushOptions(), x = brushOptions.scroll || 0;
     const hint = mode.power === "Catastrophe" ? (!brush ? "Pick one." : brush.k === "wipe" ? "Tap hexes to wipe." : "Tap a city, army or legend.")
       : !brush ? (mode.power === "Shape Land" ? "Pick a land, then tap hexes." : mode.power === "Settle" ? "Who settles?" : "Pick a nature, then tap hexes.")
       : mode.power === "Settle" && !n ? "Tap a hex next to them."
-      : mode.power === "Border" ? `Tap a hex to give it to the ${(peoples.get(brush.v) || {}).name}. Tap one of theirs to take it away.`
       : mode.power === "Create Heritage" ? "Tap hexes where they live."
       : mode.power === "Create Ancestry" && !n ? "Tap where they begin."
       : "Tap hexes to add or remove.";
@@ -2102,9 +2100,7 @@ async function publishPost(){
   const used = steps.filter(stepUsed).map(st => ({ power: st.power || "", hexes: Object.keys(st.ch), ...(st.thing ? {thing: st.thing} : {}), ...(st.legend ? {legend: st.legend} : {}) }));   // not its undo history
   if (used.length && powersOn()) post.steps = used;
   if (Object.keys(draftDefs.types).length) post.types = draftDefs.types;
-  const keep = pid => publishedPeople(pid) || [...peoples.values()].some(p => p.of === pid) || [...all.values()].some(d => d.p === pid) || [...base.values()].some(d => d.p === pid);
-  const defs = Object.fromEntries(Object.entries(draftDefs.peoples).filter(([pid]) => keep(pid)));
-  if (Object.keys(defs).length) post.peoples = defs;
+  if (Object.keys(draftDefs.peoples).length) post.peoples = {...draftDefs.peoples};
   // exalted fields travel with the people they belong to
   for (const st of steps) if (st.exalt && peoples.has(st.exalt.pid)){ const pid = st.exalt.pid, def = (post.peoples || {})[pid] || peoples.get(pid);
     post.peoples = {...(post.peoples || {}), [pid]: {name: def.name, color: def.color, ...(def.of ? {of: def.of} : {}), fields: fieldsOf(pid)}}; }
@@ -2382,12 +2378,6 @@ const RULERS_AVAILABLE = false;
 const rulersOn = () => RULERS_AVAILABLE && lsGet("soc-rulers") !== "off";
 const rulersToggle = () => switchRow("Rulers", rulersOn, on => { lsSet("soc-rulers", on ? "on" : "off"); draw(); });
 // peoples' border colors, changed from the menu; the change is a draft like any other
-// change where a people lives, outside the powers (fixing a border); with powers off, it's a hex's Settled by
-function enterBorder(pid){
-  if (!powersOn()){ closeModal(); toast("Tap its hexes, then Settled by."); return; }
-  enterPower("Border"); steps[cur].border = pid; brush = startBrush(); renderSheet(); draw();
-}
-const landOf = pid => { let n = 0; for (const id of everyHex()) if ((view(id) || {}).p === pid) n++; return n; };
 function openPeoples(pid){
   if (pid && peoples.has(pid)){
     const p = {...peoples.get(pid)}; let color = p.color, saved = false;
@@ -2395,8 +2385,6 @@ function openPeoples(pid){
     const preview = c => { color = c; peoples.set(pid, {...peoples.get(pid), color: c}); draw(); };     // try a color on the map before saving it
     const undoPreview = () => { if (!saved){ peoples.set(pid, p); draw(); } };
     openModal(p.name, [el("label",{for:"peopleName"}, "Name"), name, el("p",{class:"sub"},"Border color"), colorPicker(color, preview),
-      canWrite ? el("div",{class:"row"}, el("span",{class:"note grow"}, landOf(pid) ? `${landOf(pid)} ${landOf(pid) === 1 ? "hex" : "hexes"}` : "No land yet"),
-        el("button",{type:"button", class:"btn", onclick:()=>{ undoPreview(); enterBorder(pid); }}, "Change its land")) : null,
       el("div",{class:"row"},
         el("button",{type:"button", class:"btn", onclick:()=>{ undoPreview(); openPeoples(); }}, "Back"), el("span",{class:"grow"}),
         el("button",{type:"button", class:"btn primary", onclick:()=>{ const nm = name.value.trim() || p.name; peoples.set(pid, p); saved = true;
@@ -2405,9 +2393,9 @@ function openPeoples(pid){
     return;
   }
   const list = el("div",{class:"keylist"});
-  for (const [id,p] of peoples) list.append(el("button",{type:"button", class:"link", "aria-label":`${p.name}: change name, border color or land`, onclick:()=>openPeoples(id)},
-    el("span",{class:"row", style:"gap:10px"}, swatch(p.color), el("strong",{}, p.name), fieldsOf(id).length ? el("span",{class:"note"}, `(${fieldsOf(id).join(", ")})`) : null, landOf(id) ? null : el("span",{class:"note"}, "no land")), el("span",{class:"when","aria-hidden":"true"}, "›")));
-  openModal("Peoples", peoples.size ? [el("p",{class:"note"}, "Tap a people to rename it, change its border color or change its land."), list] : [el("p",{class:"empty"}, "No peoples yet. Add one from a hex's Settled by.")]);
+  for (const [id,p] of peoples) list.append(el("button",{type:"button", class:"link", "aria-label":`${p.name}: change name or border color`, onclick:()=>openPeoples(id)},
+    el("span",{class:"row", style:"gap:10px"}, swatch(p.color), el("strong",{}, p.name), fieldsOf(id).length ? el("span",{class:"note"}, `(${fieldsOf(id).join(", ")})`) : null), el("span",{class:"when","aria-hidden":"true"}, "›")));
+  openModal("Peoples", peoples.size ? [el("p",{class:"note"}, "Tap a people to rename it or change its border color."), list] : [el("p",{class:"empty"}, "No peoples yet. Add one from a hex's Settled by.")]);
 }
 { const t = readThemeCookie() || lsGet("soc-theme"); document.documentElement.dataset.mode = t === "dark" ? "dark" : "light"; }
 // a small outlined hex: "×19" next to it reads as "areas of 19 hexes"
@@ -2434,7 +2422,7 @@ $("menuBtn").onclick = () => {
     window.RULES_MD ? item("Rules", "How to play Songs of Creation", openRules) : null,
     item("Key", "What the colors and symbols mean", openKey),
     item("Age", `${AGES[age][0]} · one area is ${AGES[age][1]} ${AGES[age][1]===1?"hex":"hexes"}`, openWorld),
-    item("Peoples", peoples.size ? "Names, colors and land" : "None yet", () => openPeoples()),
+    item("Peoples", peoples.size ? "Change border colors" : "None yet", () => openPeoples()),
     backend && backend.needsName ? item("Your name", myName() || "Not set yet", () => askName(null)) : null,
     canWrite && backend && backend.newMap ? item("Clear map", "Start again with an empty map", () => openClear(1)) : null
 
