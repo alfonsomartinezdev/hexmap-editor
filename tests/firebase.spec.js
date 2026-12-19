@@ -126,7 +126,7 @@ test("a people's border color can be changed, and the change is published", asyn
     peoples: { gob: { name: "Goblins", color: "#c8323c" } }, changes: { h16_26: { t: "grassland", p: "gob" } } }); });
   await app.page.locator("#menuBtn").click();
   await app.page.locator("#mBody button.link", { hasText: /^Peoples/ }).click();
-  await app.page.getByRole("button", { name: "Goblins: change name or border color" }).click();
+  await app.page.getByRole("button", { name: "Goblins: change name, border color or land" }).click();
   await app.page.getByRole("button", { name: "Indigo", exact: true }).click();
   await app.page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(app.page.locator("#draftBar")).toContainText("Border colors changed");

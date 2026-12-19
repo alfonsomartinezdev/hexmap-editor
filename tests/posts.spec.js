@@ -229,11 +229,32 @@ test.describe("powers first", () => {
     await app.page.locator("#otherName").fill("Elves"); await app.page.locator("#mBody").getByRole("button", { name: "Done" }).click();
     await app.page.locator("#menuBtn").click();
     await app.page.locator("#mBody").getByRole("button", { name: /^Peoples/ }).click();
-    await app.page.getByRole("button", { name: "Elves: change name or border color" }).click();
+    await app.page.getByRole("button", { name: "Elves: change name, border color or land" }).click();
     expect(await app.page.evaluate(() => getComputedStyle(document.getElementById("modal")).pointerEvents)).toBe("none");
     await app.page.locator("#peopleName").fill("Sea Elves");
     await app.page.getByRole("button", { name: "Save", exact: true }).click();
     expect(Object.values(JSON.parse(await app.page.evaluate(() => localStorage.getItem("soc-defs"))).peoples).map(p => p.name)).toEqual(["Sea Elves"]);
+  });
+
+  test("a people's land can be changed from the menu: tap to add a hex, tap one of theirs to take it away", async ({ app }) => {
+    await usePower(app, "Shape Land"); await app.button("Plains").click(); await app.tapHex(14, 26); await app.tapHex(16, 26); await app.footer("Done").click();
+    await usePower(app, "Create Ancestry"); await app.tapHex(14, 26); await app.footer("Done").click();
+    await app.page.locator("#otherName").fill("Elves"); await app.page.locator("#mBody").getByRole("button", { name: "Done" }).click();
+    const steps = async () => JSON.parse(await app.page.evaluate(() => localStorage.getItem("soc-steps"))).steps;
+    const elves = (await steps())[1].ch.h14_26.p;
+    await app.page.locator("#menuBtn").click();
+    await app.page.locator("#mBody").getByRole("button", { name: /^Peoples/ }).click();
+    await app.page.getByRole("button", { name: "Elves: change name, border color or land" }).click();
+    await app.page.getByRole("button", { name: "Change its land" }).click();
+    await app.tapHex(16, 26);
+    await app.tapHex(14, 26);
+    await app.footer("Done").click();
+    const border = (await steps())[2];
+    expect(border.power).toBe("Border");
+    expect(border.ch.h16_26.p).toBe(elves);
+    expect(border.ch.h14_26.p).toBe(null);
+    await app.page.locator("#saveBtn").click();
+    await expect(app.page.locator("#summary")).not.toHaveValue(/Border/);
   });
 
   test("a new people never placed is dropped when you leave", async ({ app }) => {
