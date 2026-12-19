@@ -109,8 +109,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none;-webkit-touch-call
 .details{display:flex;flex-direction:column;gap:8px;font-size:.95rem}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .modal.light{background:transparent}
-.modal.passthrough{pointer-events:none}
-.modal.passthrough .mpanel{pointer-events:auto}
 .chip.pick{padding:0 14px;min-height:40px;font-weight:700;cursor:pointer}
 .chip.pick[aria-pressed="true"]{background:var(--accent);color:#141414}
 .lastby{display:flex;justify-content:space-between;gap:8px;padding:10px 4px 2px;font-size:.88rem;background:none;border:0;color:inherit;width:100%;text-align:left;cursor:pointer}
@@ -1468,7 +1466,6 @@ canvas.addEventListener("wheel", e => {
 
 let lastTap = null;
 function tap(sx, sy){
-  if (!modal.hidden && modal.classList.contains("passthrough")) return;   // behind a see-through panel the map only pans and zooms
   // a second tap in the same spot only zooms: put the selection back the way it was before the first tap
   const now = performance.now();
   if (lastTap && now - lastTap.t < 320 && Math.hypot(sx - lastTap.x, sy - lastTap.y) < 30){
@@ -2085,8 +2082,6 @@ function askName(then){
 }
 // with powers on, Publish first shows the powers used (to copy for Discord), then publishes
 function savePost(){
-  const unnamed = steps.findIndex(st => st.unnamed && stepSize(st));
-  if (unnamed >= 0){ goStep(unnamed); finishPower(); toast("Name it before you publish."); return; }
   const all = combine(steps.length);
   if (!all.size && !pendingRecolors() && !steps.some(stepUsed)) return;
   if (backend && backend.needsName && !myName()) return withName(savePost);
@@ -2144,9 +2139,9 @@ async function addCustom(kind, name, color, look){
   return name;
 }
 // a new color for an existing people travels with the next post, like a new people does
-function editPeople(pid, name, color){
-  const p = peoples.get(pid); if (!p || (p.color === color && p.name === name)) return;
-  const def = {...p, name, color}; peoples.set(pid, def); draftDefs.peoples[pid] = def; saveDraftLocal(); renderDraftBar();
+function recolorPeople(pid, color){
+  const p = peoples.get(pid); if (!p || p.color === color) return;
+  peoples.set(pid, {name:p.name, color}); draftDefs.peoples[pid] = {name:p.name, color}; saveDraftLocal(); renderDraftBar();
 }
 const publishedPeople = pid => posts.some(p => p.peoples && p.peoples[pid]);
 const pendingRecolors = () => Object.keys(draftDefs.peoples).filter(publishedPeople).length;
@@ -2166,13 +2161,10 @@ function openModal(title, body, opts){
   $("hint").hidden = true;
   modal.querySelector(".mpanel").classList.toggle("tall", !!(opts && opts.tall));
   modal.classList.toggle("light", !!(opts && opts.light));     // a see-through backdrop, so the map can be watched while choosing
-  modal.classList.toggle("passthrough", !!(opts && opts.passthrough));   // and touched: pan and zoom behind the panel
-  if (modal.onCloseHook) { const h = modal.onCloseHook; modal.onCloseHook = null; h(); }
-  modal.onCloseHook = opts && opts.onClose || null;
   lastFocus = document.activeElement; $("mTitle").textContent = title; const b = $("mBody"); b.textContent = ""; b.append(...[body].flat().filter(x => x != null && x !== false));
   modal.hidden = false; modal.openedAt = performance.now(); $("mClose").focus();
 }
-function closeModal(){ modal.hidden = true; if (modal.onCloseHook){ const h = modal.onCloseHook; modal.onCloseHook = null; h(); } updateHint(); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+function closeModal(){ modal.hidden = true; updateHint(); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
 $("mClose").onclick = slideClosed;
 function resetSlide(){
   const panel = modal.querySelector(".mpanel");
@@ -2380,22 +2372,17 @@ const rulersToggle = () => switchRow("Rulers", rulersOn, on => { lsSet("soc-rule
 // peoples' border colors, changed from the menu; the change is a draft like any other
 function openPeoples(pid){
   if (pid && peoples.has(pid)){
-    const p = {...peoples.get(pid)}; let color = p.color, saved = false;
-    const name = el("input",{id:"peopleName", autocomplete:"off"}); name.value = p.name;
-    const preview = c => { color = c; peoples.set(pid, {...peoples.get(pid), color: c}); draw(); };     // try a color on the map before saving it
-    const undoPreview = () => { if (!saved){ peoples.set(pid, p); draw(); } };
-    openModal(p.name, [el("label",{for:"peopleName"}, "Name"), name, el("p",{class:"sub"},"Border color"), colorPicker(color, preview),
+    const p = peoples.get(pid); let color = p.color;
+    openModal(p.name, [el("p",{class:"sub"},"Border color"), colorPicker(color, c => color = c),
       el("div",{class:"row"},
-        el("button",{type:"button", class:"btn", onclick:()=>{ undoPreview(); openPeoples(); }}, "Back"), el("span",{class:"grow"}),
-        el("button",{type:"button", class:"btn primary", onclick:()=>{ const nm = name.value.trim() || p.name; peoples.set(pid, p); saved = true;
-          editPeople(pid, nm, color); closeModal(); draw(); if (!sheet.hidden) renderSheet(); toast(`${nm} changed. Publish to share it.`); }}, "Save"))],
-      {light: true, passthrough: true, onClose: undoPreview});
+        el("button",{type:"button", class:"btn", onclick:()=>openPeoples()}, "Back"), el("span",{class:"grow"}),
+        el("button",{type:"button", class:"btn primary", onclick:()=>{ recolorPeople(pid, color); closeModal(); draw(); if (!sheet.hidden) renderSheet(); toast(`${p.name}'s border changed. Publish to share it.`); }}, "Save color"))]);
     return;
   }
   const list = el("div",{class:"keylist"});
-  for (const [id,p] of peoples) list.append(el("button",{type:"button", class:"link", "aria-label":`${p.name}: change name or border color`, onclick:()=>openPeoples(id)},
+  for (const [id,p] of peoples) list.append(el("button",{type:"button", class:"link", "aria-label":`${p.name}: change border color`, onclick:()=>openPeoples(id)},
     el("span",{class:"row", style:"gap:10px"}, swatch(p.color), el("strong",{}, p.name), fieldsOf(id).length ? el("span",{class:"note"}, `(${fieldsOf(id).join(", ")})`) : null), el("span",{class:"when","aria-hidden":"true"}, "›")));
-  openModal("Peoples", peoples.size ? [el("p",{class:"note"}, "Tap a people to rename it or change its border color."), list] : [el("p",{class:"empty"}, "No peoples yet. Add one from a hex's Settled by.")]);
+  openModal("Peoples", peoples.size ? [el("p",{class:"note"}, "Tap a people to change its border color."), list] : [el("p",{class:"empty"}, "No peoples yet. Add one from a hex's Settled by.")]);
 }
 { const t = readThemeCookie() || lsGet("soc-theme"); document.documentElement.dataset.mode = t === "dark" ? "dark" : "light"; }
 // a small outlined hex: "×19" next to it reads as "areas of 19 hexes"

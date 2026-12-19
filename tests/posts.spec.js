@@ -213,29 +213,6 @@ test.describe("powers first", () => {
     await expect(app.page.locator("#summary")).toHaveValue("**Create Legend(6):** The Wanderer\n**Exalt(6):** The Wanderer (1)\n**Exalt(6):** The Wanderer (2)");
   });
 
-  test("Publish won't send a people still called by its placeholder name", async ({ app }) => {
-    await usePower(app, "Shape Land"); await app.button("Plains").click(); await app.tapHex(14, 26); await app.footer("Done").click();
-    await usePower(app, "Create Ancestry"); await app.tapHex(14, 26);
-    await bar(app).count();                                            // leave the step without naming it, by stepping back
-    await app.page.locator("#sheet").getByRole("button", { name: "Previous step" }).click();
-    await app.footer("Done").click();
-    await app.page.locator("#saveBtn").click();
-    await expect(app.page.locator("#mTitle")).toHaveText("Name the people");
-  });
-
-  test("a people can be renamed from the menu, and the map stays usable behind the panel", async ({ app }) => {
-    await usePower(app, "Shape Land"); await app.button("Plains").click(); await app.tapHex(14, 26); await app.footer("Done").click();
-    await usePower(app, "Create Ancestry"); await app.tapHex(14, 26); await app.footer("Done").click();
-    await app.page.locator("#otherName").fill("Elves"); await app.page.locator("#mBody").getByRole("button", { name: "Done" }).click();
-    await app.page.locator("#menuBtn").click();
-    await app.page.locator("#mBody").getByRole("button", { name: /^Peoples/ }).click();
-    await app.page.getByRole("button", { name: "Elves: change name or border color" }).click();
-    expect(await app.page.evaluate(() => getComputedStyle(document.getElementById("modal")).pointerEvents)).toBe("none");
-    await app.page.locator("#peopleName").fill("Sea Elves");
-    await app.page.getByRole("button", { name: "Save", exact: true }).click();
-    expect(Object.values(JSON.parse(await app.page.evaluate(() => localStorage.getItem("soc-defs"))).peoples).map(p => p.name)).toEqual(["Sea Elves"]);
-  });
-
   test("a new people never placed is dropped when you leave", async ({ app }) => {
     await usePower(app, "Create Ancestry");
     await app.footer("Done").click();
