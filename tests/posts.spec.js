@@ -357,4 +357,42 @@ test.describe("legends", () => {
     await app.page.locator("#menuBtn").click();
     await expect(app.page.locator("#mBody").getByRole("button", { name: /^Legends/ })).toContainText("1 so far");
   });
+
+  test("a legend can be renamed and its exalt count fixed; an exalted legend founds a heritage as its deed", async ({ app }) => {
+    await app.open({ mock: { userId: "u_me" } });
+    await app.page.locator("#menuBtn").click();
+    await app.page.getByRole("switch", { name: "Powers (try it)" }).click();
+    await app.page.locator("#mClose").click();
+    await app.zoomIn();
+    const bar = app.page.locator("#draftBar");
+    const usePower = async p => { await bar.getByRole("button", { name: "Use a power" }).click(); await app.page.locator("#mBody").getByRole("button", { name: new RegExp(`^${p}, \\d+ power`) }).click(); };
+    await usePower("Shape Land"); await app.button("Plains").click(); await app.tapHex(14, 26); await app.tapHex(16, 26); await app.footer("Done").click();
+    await usePower("Create Ancestry"); await app.tapHex(14, 26); await app.footer("Done").click();
+    await app.page.locator("#otherName").fill("Elves"); await app.page.locator("#mBody").getByRole("button", { name: "Done" }).click();
+    const openLegends = async () => { await app.page.locator("#menuBtn").click(); await app.page.locator("#mBody").getByRole("button", { name: /^Legends/ }).click(); };
+    await openLegends();
+    await app.page.getByRole("button", { name: "Add a legend" }).click();
+    await app.page.locator("#legendName").fill("The Jugde");
+    await app.page.locator("#mBody").getByRole("button", { name: "Add", exact: true }).click();
+    await app.page.getByRole("button", { name: "The Jugde: edit or perform a deed" }).click();
+    // not exalted: no founding, deeds at full cost
+    await expect(app.page.locator("#mBody").getByRole("button", { name: /^Create Heritage/ })).toHaveCount(0);
+    await app.page.getByRole("button", { name: "Edit", exact: true }).click();
+    await app.page.locator("#legendName").fill("The Judge");
+    await app.page.getByRole("button", { name: "Exalted once" }).click();
+    await app.page.locator("#mBody").getByRole("button", { name: "Save" }).click();
+    await expect(app.page.locator("#mTitle")).toHaveText("The Judge");
+    await app.page.locator("#mBody").getByRole("button", { name: /^Create Heritage, 2 power/ }).click();
+    await app.page.locator("#mBody").getByRole("button", { name: "Elves" }).click();
+    await app.tapHex(16, 26); await app.footer("Done").click();
+    await app.page.locator("#otherName").fill("Wood Elves"); await app.page.locator("#mBody").getByRole("button", { name: "Done" }).click();
+    await app.page.locator("#saveBtn").click();
+    await expect(app.page.locator("#summary")).toHaveValue(/\*\*Create Heritage by The Judge\(2\):\*\* Wood Elves/);
+    // its one founding is used now
+    await app.page.locator("#mClose").click();
+    await openLegends();
+    expect(await app.page.locator("#mBody").textContent()).not.toContain("The Jugde");
+    await app.page.getByRole("button", { name: "The Judge: edit or perform a deed" }).click();
+    await expect(app.page.locator("#mBody").getByRole("button", { name: /^Create Heritage/ })).toBeDisabled();
+  });
 });
