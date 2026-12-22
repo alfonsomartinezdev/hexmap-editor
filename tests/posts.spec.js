@@ -334,3 +334,27 @@ test("Clear map in the claude.ai copy starts a new map collection", async ({ app
   expect(map).toMatch(/^m/);
   await expect.poll(async () => (await app.state()).posts.length).toBe(1);
 });
+
+test.describe("legends", () => {
+  test("a legend from the story can be added to the list, exalted once, and goes out with the post", async ({ app }) => {
+    await app.open({ mock: { userId: "u_me" } });
+    await app.page.locator("#menuBtn").click();
+    await app.page.locator("#mBody").getByRole("button", { name: /^Legends/ }).click();
+    await expect(app.page.locator("#mBody")).toContainText("No legends yet.");
+    await app.page.getByRole("button", { name: "Add a legend" }).click();
+    await app.page.locator("#legendName").fill("The Judge");
+    await app.page.getByRole("button", { name: "Exalted once" }).click();
+    await app.page.locator("#mBody").getByRole("button", { name: "Add", exact: true }).click();
+    await expect(app.page.locator("#mBody")).toContainText("The Judge");
+    await expect(app.page.locator("#mBody")).toContainText("Exalted once · Not on the map");
+    await app.page.locator("#mClose").click();
+    await app.page.locator("#saveBtn").click();
+    await expect(app.page.locator("#draftBar")).toBeHidden();
+    const store = await app.page.evaluate(() => window.__mockStore.all());
+    const posts = Object.entries(store).filter(([k]) => k.startsWith("posts/"));
+    expect(Object.values(posts[0][1].legends)).toEqual([{ name: "The Judge", ex: 1 }]);
+    // after publishing it's still listed, from the post
+    await app.page.locator("#menuBtn").click();
+    await expect(app.page.locator("#mBody").getByRole("button", { name: /^Legends/ })).toContainText("1 so far");
+  });
+});

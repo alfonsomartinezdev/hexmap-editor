@@ -387,7 +387,8 @@ function rememberHint(){ try { localStorage.setItem("soc-hinted","1"); } catch(e
 let moveState = null, sheetCat = null, sheetForm = null, focusHex = null;
 let db = null, user = null, myId = null, canWrite = true;
 let backend = null;                                  // where posts live: claude, firebase or local
-let draftDefs = {types:{}, peoples:{}};              // new lands, natures and peoples, published with the next post
+let draftDefs = {types:{}, peoples:{}, legends:{}};  // new lands, natures, peoples and story legends, published with the next post
+const storyLegends = new Map();                     // legends from the story that the app didn't make: id -> {name, ex}
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const lsSet = (k,v) => { try { localStorage.setItem(k, v); } catch(e){} };
 let deviceId = lsGet("soc-device"); if (!deviceId){ deviceId = "d_" + Math.random().toString(36).slice(2,12); lsSet("soc-device", deviceId); }
@@ -430,6 +431,7 @@ function applyDefs(list){
   for (const p of list){
     for (const [id,t] of Object.entries(p.types || {})){ if (t.kind === "land") customLand.set("x-"+id, {name:t.name, color:t.color||"#8f8a82", pen:t.pen, glyph:t.glyph}); else if (t.name) customNat.set(t.name, t.glyph || customNat.get(t.name) || null); }
     for (const [id,v] of Object.entries(p.peoples || {})) peoples.set(id, {...(peoples.get(id) || {}), name:v.name, color:v.color, ...(v.of ? {of: v.of} : {}), ...(v.fields ? {fields: v.fields} : {})});
+    for (const [id,v] of Object.entries(p.legends || {})) storyLegends.set(id, {name:v.name, ex:v.ex || 0});
     if (p.world){ if (AGES[p.world.age]) age = p.world.age; if (p.world.cols && p.world.rows){ COLS = p.world.cols; ROWS = p.world.rows; } }
   }
 }
@@ -564,9 +566,11 @@ const allSteps = () => [...posts.flatMap(p => p.steps || []), ...steps];
 function legendNames(){
   const names = new Set(allThings("legend").map(x => x.m.label));
   for (const st of allSteps()) if (st.power === "Create Legend" && st.thing && !st.unnamed) names.add(st.thing);
+  for (const v of storyLegends.values()) names.add(v.name);
   return [...names].filter(Boolean);
 }
-const timesExalted = name => allSteps().filter(st => st.power === "Exalt" && st.legend === name).length;
+const timesExalted = name => Math.min(2, allSteps().filter(st => st.power === "Exalt" && st.legend === name).length
+  + Math.max(0, ...[...storyLegends.values()].filter(v => v.name === name).map(v => v.ex)));
 function exaltLegend(){
   openModal("Which legend?", el("div",{class:"opts"}, legendNames().map(name => { const n = timesExalted(name);
     return el("button",{type:"button", class:"opt", disabled: n >= 2 ? true : null, onclick:() => {
@@ -2041,13 +2045,13 @@ function renderDraftBar(){
     overBtn = el("button",{type:"button", class:"btn", onclick:()=>{ confirmDiscard=true; renderDraftBar(); }}, "Start over"),
     publishBtn = label => el("button",{type:"button", class:"btn primary", id:"saveBtn", "data-label":label, onclick:savePost}, label);
   if (!powersOn() && !confirmDiscard){
-    bar.append(el("span",{class:"what"}, el("span",{class:"dot","aria-hidden":"true"}), all ? `${all} ${all === 1 ? "hex" : "hexes"} changed, not published` : "Border colors changed, not published"),
+    bar.append(el("span",{class:"what"}, el("span",{class:"dot","aria-hidden":"true"}), all ? `${all} ${all === 1 ? "hex" : "hexes"} changed, not published` : !Object.keys(draftDefs.legends).length ? "Border colors changed, not published" : Object.keys(draftDefs.peoples).filter(publishedPeople).length ? "Changes not published" : "Legends added, not published"),
       undoBtn, overBtn, el("span",{class:"grow"}), publishBtn("Publish post"));
     return;
   }
   if (confirmDiscard){
     bar.append(el("span",{class:"what"}, `Start over? This clears ${steps.length > 1 ? `all ${steps.length} steps` : "your changes"}.`),
-      el("button",{type:"button", class:"btn danger", onclick:()=>{ clearSteps(); draftDefs = {types:{}, peoples:{}}; rebuildDefs(); confirmDiscard=false; saveDraftLocal(); renderDraftBar(); renderSheet(); draw(); toast("Cleared. Your post is empty again."); }}, "Start over"),
+      el("button",{type:"button", class:"btn danger", onclick:()=>{ clearSteps(); draftDefs = {types:{}, peoples:{}, legends:{}}; rebuildDefs(); confirmDiscard=false; saveDraftLocal(); renderDraftBar(); renderSheet(); draw(); toast("Cleared. Your post is empty again."); }}, "Start over"),
       el("button",{type:"button", class:"btn", onclick:()=>{ confirmDiscard=false; renderDraftBar(); }}, "Keep"));
     return;
   }
@@ -2096,6 +2100,7 @@ async function publishPost(){
   if (used.length && powersOn()) post.steps = used;
   if (Object.keys(draftDefs.types).length) post.types = draftDefs.types;
   if (Object.keys(draftDefs.peoples).length) post.peoples = {...draftDefs.peoples};
+  if (Object.keys(draftDefs.legends).length) post.legends = {...draftDefs.legends};
   // exalted fields travel with the people they belong to
   for (const st of steps) if (st.exalt && peoples.has(st.exalt.pid)){ const pid = st.exalt.pid, def = (post.peoples || {})[pid] || peoples.get(pid);
     post.peoples = {...(post.peoples || {}), [pid]: {name: def.name, color: def.color, ...(def.of ? {of: def.of} : {}), fields: fieldsOf(pid)}}; }
@@ -2103,7 +2108,7 @@ async function publishPost(){
   stateDue = post.id;          // set first: the post can come back on the live stream before publish returns
   try { await backend.publish(post); }
   catch(e){ stateDue = null; if (btn){ btn.disabled=false; btn.textContent = btn.dataset.label; } toast(e && e.code==="invalid_argument" ? "You can view this map but not change it." : "Couldn't publish. Your changes are kept; try again."); return; }
-  clearSteps(); draftDefs = {types:{}, peoples:{}}; saveDraftLocal(); clearSelection(); renderDraftBar(); draw();
+  clearSteps(); draftDefs = {types:{}, peoples:{}, legends:{}}; saveDraftLocal(); clearSelection(); renderDraftBar(); draw();
   toast("Published. Everyone can see it now."); say("Post published.");
 }
 async function publishWorld(world){
@@ -2118,7 +2123,7 @@ function loadDraftLocal(){
   try { const old = JSON.parse(lsGet("soc-draft")||"[]"); if (old.length && !hasSteps()) steps[0].ch = Object.fromEntries(old); localStorage.removeItem("soc-draft"); } catch(e){}
   if (!powersOn()) cur = steps.length - 1;
   rebuildDraft();
-  try { const d = JSON.parse(lsGet("soc-defs")||"null"); if (d && d.types && d.peoples) draftDefs = d; } catch(e){}
+  try { const d = JSON.parse(lsGet("soc-defs")||"null"); if (d && d.types && d.peoples) draftDefs = {legends:{}, ...d}; } catch(e){}
   applyDefs([draftDefs]);
 }
 
@@ -2144,9 +2149,9 @@ function recolorPeople(pid, color){
   peoples.set(pid, {name:p.name, color}); draftDefs.peoples[pid] = {name:p.name, color}; saveDraftLocal(); renderDraftBar();
 }
 const publishedPeople = pid => posts.some(p => p.peoples && p.peoples[pid]);
-const pendingRecolors = () => Object.keys(draftDefs.peoples).filter(publishedPeople).length;
+const pendingRecolors = () => Object.keys(draftDefs.peoples).filter(publishedPeople).length + Object.keys(draftDefs.legends).length;
 // lands, natures and peoples as published, plus this device's unpublished ones
-function rebuildDefs(){ customLand.clear(); customNat.clear(); peoples.clear(); applyDefs(posts); applyDefs([draftDefs]); }
+function rebuildDefs(){ customLand.clear(); customNat.clear(); peoples.clear(); storyLegends.clear(); applyDefs(posts); applyDefs([draftDefs]); }
 async function addPeople(name, color, of){
   for (const [pid,p] of peoples) if (p.name.toLowerCase() === name.toLowerCase()) return pid;
   const pid = rid(), def = of ? {name, color, of} : {name, color}; peoples.set(pid, def);
@@ -2370,6 +2375,39 @@ const RULERS_AVAILABLE = false;
 const rulersOn = () => RULERS_AVAILABLE && lsGet("soc-rulers") !== "off";
 const rulersToggle = () => switchRow("Rulers", rulersOn, on => { lsSet("soc-rulers", on ? "on" : "off"); draw(); });
 // peoples' border colors, changed from the menu; the change is a draft like any other
+// every legend, however it came about: made with Create Legend, placed on the map, or added from the story
+function openLegends(){
+  const list = el("div",{class:"keylist"});
+  for (const name of legendNames().sort((a, b) => a.localeCompare(b))){
+    const n = timesExalted(name), on = allThings("legend").find(x => x.m.label === name);
+    const where = on ? (() => { const [c, r] = parse(on.id); return `${c+1}, ${r+1}`; })() : "Not on the map";
+    const row = [el("span",{}, el("strong",{}, name), el("br"), el("span",{class:"note"}, [n === 2 ? "Exalted twice" : n ? "Exalted once" : null, where].filter(Boolean).join(" · ")))];
+    list.append(on ? el("button",{type:"button", class:"link", "aria-label":`${name}: show on the map`, onclick:() => { closeModal(); if (hexPx() < 46) zoomAt(46/hexPx(), W/2, H/2); ensureVisible(...parse(on.id)); selectHex(on.id); draw(); }},
+        ...row, el("span",{class:"when","aria-hidden":"true"}, "›"))
+      : el("div",{class:"link", style:"cursor:default"}, ...row));
+  }
+  openModal("Legends", [
+    legendNames().length ? list : el("p",{class:"empty"}, "No legends yet."),
+    canWrite ? el("div",{class:"row"}, el("span",{class:"note grow"}, "Missing one from the story?"), el("button",{type:"button", class:"btn", onclick:addStoryLegend}, "Add a legend")) : null]);
+}
+// a legend made before the app kept track of them: free, it only records what's already true
+function addStoryLegend(){
+  const input = el("input",{id:"legendName", type:"text", placeholder:"Name, such as The Judge", autocomplete:"off", maxlength:"40"});
+  let ex = 0; const exRow = el("div",{class:"opts"});
+  const drawEx = () => { exRow.textContent = ""; ["Not exalted","Exalted once","Exalted twice"].forEach((t, i) => exRow.append(el("button",{type:"button", class:"opt check", "aria-pressed": String(ex === i), onclick:() => { ex = i; drawEx(); }}, t))); };
+  drawEx();
+  const add = () => {
+    const name = input.value.trim(); if (!name) { input.focus(); return; }
+    if (legendNames().some(x => x.toLowerCase() === name.toLowerCase())) { toast(`${name} is already listed.`); return; }
+    const id = rid(), def = {name, ex}; draftDefs.legends[id] = def; storyLegends.set(id, def);
+    saveDraftLocal(); renderDraftBar(); openLegends(); toast(`${name} added. Publish to share it.`);
+  };
+  openModal("Add a legend", [el("p",{class:"note"}, "For a legend already in the story. Costs nothing."),
+    el("form",{class:"form", onsubmit:e => { e.preventDefault(); add(); }}, el("label",{for:"legendName"}, "Name"), input), exRow,
+    el("div",{class:"row"}, el("button",{type:"button", class:"btn", onclick:openLegends}, "Back"), el("span",{class:"grow"}),
+      el("button",{type:"button", class:"btn primary", onclick:add}, "Add"))]);
+  setTimeout(() => input.focus(), 50);
+}
 function openPeoples(pid){
   if (pid && peoples.has(pid)){
     const p = peoples.get(pid); let color = p.color;
@@ -2410,6 +2448,7 @@ $("menuBtn").onclick = () => {
     item("Key", "What the colors and symbols mean", openKey),
     item("Age", `${AGES[age][0]} · one area is ${AGES[age][1]} ${AGES[age][1]===1?"hex":"hexes"}`, openWorld),
     item("Peoples", peoples.size ? "Change border colors" : "None yet", () => openPeoples()),
+    item("Legends", legendNames().length ? `${legendNames().length} so far` : "None yet", openLegends),
     backend && backend.needsName ? item("Your name", myName() || "Not set yet", () => askName(null)) : null,
     canWrite && backend && backend.newMap ? item("Clear map", "Start again with an empty map", () => openClear(1)) : null
 
@@ -2447,7 +2486,7 @@ function onMap(id){
   lsSet("soc-map", id);
   if (first && (was === null || was === id)) return;            // same map as last time: keep the draft
   const lost = draft.size;
-  clearSteps(); draftDefs = {types:{}, peoples:{}}; saveDraftLocal();
+  clearSteps(); draftDefs = {types:{}, peoples:{}, legends:{}}; saveDraftLocal();
   posts = []; base = new Map(); customLand.clear(); customNat.clear(); peoples.clear(); age = 1;
   if (histIdx !== null) showHistory(null);
   if (highlight) setHighlight(null);
