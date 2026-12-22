@@ -346,7 +346,7 @@ test.describe("legends", () => {
     await app.page.getByRole("button", { name: "Exalted once" }).click();
     await app.page.locator("#mBody").getByRole("button", { name: "Add", exact: true }).click();
     await expect(app.page.locator("#mBody")).toContainText("The Judge");
-    await expect(app.page.locator("#mBody")).toContainText("Exalted once · Not on the map");
+    await expect(app.page.locator("#mBody")).toContainText("Exalted once");
     await app.page.locator("#mClose").click();
     await app.page.locator("#saveBtn").click();
     await expect(app.page.locator("#draftBar")).toBeHidden();

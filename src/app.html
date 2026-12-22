@@ -2380,8 +2380,8 @@ function openLegends(){
   const list = el("div",{class:"keylist"});
   for (const name of legendNames().sort((a, b) => a.localeCompare(b))){
     const n = timesExalted(name), on = allThings("legend").find(x => x.m.label === name);
-    const where = on ? (() => { const [c, r] = parse(on.id); return `${c+1}, ${r+1}`; })() : "Not on the map";
-    const row = [el("span",{}, el("strong",{}, name), el("br"), el("span",{class:"note"}, [n === 2 ? "Exalted twice" : n ? "Exalted once" : null, where].filter(Boolean).join(" · ")))];
+    const where = on ? (() => { const [c, r] = parse(on.id); return `${c+1}, ${r+1}`; })() : null;
+    const row = [el("span",{}, el("strong",{}, name), ...(n || on ? [el("br"), el("span",{class:"note"}, [n === 2 ? "Exalted twice" : n ? "Exalted once" : null, where].filter(Boolean).join(" · "))] : []))];
     list.append(on ? el("button",{type:"button", class:"link", "aria-label":`${name}: show on the map`, onclick:() => { closeModal(); if (hexPx() < 46) zoomAt(46/hexPx(), W/2, H/2); ensureVisible(...parse(on.id)); selectHex(on.id); draw(); }},
         ...row, el("span",{class:"when","aria-hidden":"true"}, "›"))
       : el("div",{class:"link", style:"cursor:default"}, ...row));
