@@ -77,7 +77,7 @@ Rounds are grouped into three ages. Each age lasts at least five rounds. From th
 
 When the first age ends, and again when the second ends, each player does two things at no cost before the next age begins:
 
-- Names one place where something happened during the age, and gives it one line of history. The place keeps the name and the line.
+- Names one place where something happened during the age, and gives it one line of history.
 - Uses Shape Land up to three times on land that already exists, to expand or reshape it. The area is the size of the age that is ending.
 
 ## V. Natures
